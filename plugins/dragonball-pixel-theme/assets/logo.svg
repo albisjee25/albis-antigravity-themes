@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <radialGradient id="dbOrb" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FFF5B8"/>
+      <stop offset="28%" stop-color="#FDE047"/>
+      <stop offset="65%" stop-color="#F97316"/>
+      <stop offset="92%" stop-color="#C2410C"/>
+      <stop offset="100%" stop-color="#7C2D12"/>
+    </radialGradient>
+    <radialGradient id="dbInnerGlow" cx="50%" cy="54%" r="48%">
+      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#EA580C" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- 12% margin around the 4-Star Dragon Ball so it never clips on any badge shape -->
+  <circle cx="64" cy="64" r="49" fill="#2A120A"/>
+  <circle cx="64" cy="64" r="45.5" fill="url(#dbOrb)"/>
+  <circle cx="64" cy="66" r="38" fill="url(#dbInnerGlow)"/>
+  <!-- Glossy cel highlight -->
+  <ellipse cx="47" cy="41" rx="13" ry="8" transform="rotate(-32 47 41)" fill="#FFFBEB" opacity="0.88"/>
+  <circle cx="38" cy="54" r="3.4" fill="#FEF9C3" opacity="0.72"/>
+  <!-- 4 crisp crimson stars (四星球) -->
+  <g fill="#D91616" stroke="#7F1D1D" stroke-width="1.2" stroke-linejoin="round">
+    <polygon points="50,45 52.4,50.2 58,50.8 53.8,54.6 54.9,60.1 50,57.3 45.1,60.1 46.2,54.6 42,50.8 47.6,50.2"/>
+    <polygon points="78,45 80.4,50.2 86,50.8 81.8,54.6 82.9,60.1 78,57.3 73.1,60.1 74.2,54.6 70,50.8 75.6,50.2"/>
+    <polygon points="50,72 52.4,77.2 58,77.8 53.8,81.6 54.9,87.1 50,84.3 45.1,87.1 46.2,81.6 42,77.8 47.6,77.2"/>
+    <polygon points="78,72 80.4,77.2 86,77.8 81.8,81.6 82.9,87.1 78,84.3 73.1,87.1 74.2,81.6 70,77.8 75.6,77.2"/>
+  </g>
+  <!-- Crisp bottom rim specular -->
+  <path d="M 38 93 A 42 42 0 0 0 90 93" fill="none" stroke="#FDE68A" stroke-width="2.4" stroke-linecap="round" opacity="0.45"/>
+</svg>

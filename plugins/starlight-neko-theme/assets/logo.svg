@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="logoGrad" x1="30%" y1="6%" x2="84%" y2="92%">
+      <stop offset="0%" stop-color="#FF94A8"/>
+      <stop offset="38%" stop-color="#FFE08A"/>
+      <stop offset="72%" stop-color="#87DEFF"/>
+      <stop offset="100%" stop-color="#9AA8FF"/>
+    </linearGradient>
+    <radialGradient id="logoHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#9E9BFF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#9E9BFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="64" cy="64" r="52" fill="url(#logoHalo)"/>
+  <!-- Plump Fat-Star scaled cleanly inside 16..112 (12.5% margin) -->
+  <g transform="translate(64, 64) scale(2.42)">
+    <path d="M 0.00 -19.50 C 1.15 -19.50 4.20 -11.90 8.05 -8.05 C 11.90 -4.20 19.50 -1.15 19.50 0.00 C 19.50 1.15 11.90 4.20 8.05 8.05 C 4.20 11.90 1.15 19.50 0.00 19.50 C -1.15 19.50 -4.20 11.90 -8.05 8.05 C -11.90 4.20 -19.50 1.15 -19.50 0.00 C -19.50 -1.15 -11.90 -4.20 -8.05 -8.05 C -4.20 -11.90 -1.15 -19.50 0.00 -19.50 Z"
+          fill="url(#logoGrad)" stroke="#232852" stroke-width="1.55" stroke-linejoin="round"/>
+    <ellipse cx="-4.6" cy="-6.4" rx="3.1" ry="1.7" transform="rotate(-30 -4.6 -6.4)" fill="#FFFFFF" opacity="0.58"/>
+    <circle cx="-4.2" cy="-0.6" r="1.5" fill="#232852"/>
+    <circle cx="4.2" cy="-0.6" r="1.5" fill="#232852"/>
+    <ellipse cx="-7.1" cy="2.0" rx="1.6" ry="0.95" fill="#FF759F" opacity="0.52"/>
+    <ellipse cx="7.1" cy="2.0" rx="1.6" ry="0.95" fill="#FF759F" opacity="0.52"/>
+    <path d="M -2.2,1.6 Q 0,3.8 2.2,1.6" fill="none" stroke="#232852" stroke-width="1.3" stroke-linecap="round"/>
+  </g>
+</svg>

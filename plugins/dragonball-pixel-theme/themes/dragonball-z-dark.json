@@ -1,0 +1,62 @@
+{
+  "id": "dragonball-z-dark",
+  "label": "Dragon Ball Z",
+  "mode": "dark",
+  "seeds": {
+    "background": "#101322",
+    "foreground": "#F4F5FA",
+    "primary": "#FF8A1E",
+    "primaryForeground": "#140E08",
+    "codeForeground": "#FACC15",
+    "sidebar": "#0B0D18",
+    "card": "#181D33EB",
+    "homeGlow": "#FF8A1E33",
+    "border": "#F59E0B29",
+    "cardBorder": "#FF9E2C3D",
+    "link": "#38BDF8",
+    "success": "#34D399",
+    "warning": "#FBBF24",
+    "error": "#FB7185",
+    "sidebarStrong": "#080A12",
+    "cardStrong": "#14182BF5",
+    "borderStrong": "#F59E0B4D",
+    "cardBorderStrong": "#FF9E2C59"
+  },
+  "syntax": {
+    "comment": "#8A94B8",
+    "punctuation": "#A3AED0",
+    "property": "#93C5FD",
+    "deleted": "#FB7185",
+    "inserted": "#34D399",
+    "tag": "#FB923C",
+    "constant": "#FBBF24",
+    "number": "#FBBF24",
+    "string": "#34D399",
+    "attrName": "#FDE047",
+    "builtin": "#38BDF8",
+    "operator": "#7DD3FC",
+    "variable": "#F4F5FA",
+    "attrValue": "#6EE7B7",
+    "keyword": "#FF8A1E",
+    "function": "#60A5FA",
+    "className": "#FACC15",
+    "regex": "#2DD4BF"
+  },
+  "wallpapers": {
+    "home": {
+      "src": "assets/home-dark.svg",
+      "rendering": "auto",
+      "opacity": 1
+    },
+    "chat": {
+      "src": "assets/active-chat-dark.svg",
+      "rendering": "auto",
+      "opacity": 0.95
+    },
+    "chatColumn": {
+      "src": "assets/active-chat-column-dark.svg",
+      "rendering": "auto",
+      "opacity": 1
+    }
+  }
+}

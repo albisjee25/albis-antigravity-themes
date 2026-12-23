@@ -1,0 +1,13 @@
+{
+  "name": "starlight-neko-theme",
+  "displayName": "Starlight Neko",
+  "version": "1.1.0",
+  "description": "Starlight Neko Dark & Light UI themes with Ancient Greek Astral Sanctuary Home & Chat dynamic wallpapers (shooting stars, subtle pinpoint starlight, gliding companion sprite), cel-animated chibi cat-girl Hajimi, and a morphing fat-star / jelly companion sprite.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "albis",
+    "url": "https://github.com/albisjee25"
+  },
+  "homepage": "https://github.com/albisjee25/albis-antigravity-themes",
+  "repository": "https://github.com/albisjee25/albis-antigravity-themes"
+}

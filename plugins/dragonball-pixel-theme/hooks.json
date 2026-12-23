@@ -1,0 +1,18 @@
+{
+  "dragonball-theme-sync": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/sync_theme_state.py",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/sync_theme_state.py",
+        "timeout": 5
+      }
+    ]
+  }
+}
