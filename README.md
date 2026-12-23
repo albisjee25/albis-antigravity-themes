@@ -10,8 +10,8 @@ Two paired **Dark & Light** custom UI themes for **Google Antigravity**, shippin
 
 | 主题预设名 (`Preset`) | 风格与核心特性 | 插件目录 | 独立 ZIP 下载 |
 | :--- | :--- | :--- | :--- |
-| **Starlight Neko** (`v1.1.0`) | 深浅双模式古希腊星域动态壁纸（Home / Chat 独立分镜 + 向量对齐流星）+ 27 帧赛璐璐猫娘「哈基米」与 4 形态贝塞尔变形小精灵 | [`plugins/starlight-neko-theme`](./plugins/starlight-neko-theme) | [starlight-neko-theme-v1.1.0.zip](https://github.com/albisjee25/albis-antigravity-themes/releases/download/v1.1.0/starlight-neko-theme-v1.1.0.zip) (`660 KB`) |
-| **Dragon Ball Z** (`v1.1.0`) | 深浅双模式 `768×432` 高清细像素风；首页七龙珠召唤动态神龙（赤红眼眸缓闪 + 云后盘身微浮）；4 大拳皇风对话动态场景新对话随机不连重；Hook 联动龙珠大魔小悟空随单模型及 Orchestrator 规划/执行双阶段实时变身（常态 / 超赛 1 / 超赛 2 / 超赛 3） | [`plugins/dragonball-pixel-theme`](./plugins/dragonball-pixel-theme) | [dragonball-pixel-theme-v1.1.0.zip](https://github.com/albisjee25/albis-antigravity-themes/releases/download/v1.1.0/dragonball-pixel-theme-v1.1.0.zip) (`4.9 MB`) |
+| **Starlight Neko** (`v1.1.0`) | 深浅双模式古希腊星域动态壁纸（Home / Chat 独立分镜 + 向量对齐流星）+ 27 帧赛璐璐猫娘「哈基米」与 4 形态贝塞尔变形小精灵 | [`plugins/starlight-neko-theme`](./plugins/starlight-neko-theme) | [starlight-neko-theme-v1.1.0.zip](https://github.com/albisjee25/albis-antigravity-themes/releases/download/v1.1.1/starlight-neko-theme-v1.1.0.zip) (`660 KB`) |
+| **Dragon Ball Z** (`v1.1.1`) | 深浅双模式 `768×432` 高清细像素风；首页七龙珠召唤动态神龙（赤红眼眸缓闪 + 云后盘身微浮）；4 大拳皇风对话动态场景新对话随机不连重；Hook 联动龙珠大魔小悟空随单模型及 Orchestrator 规划/执行双阶段实时变身（常态 / 超赛 1 / 超赛 2 / 超赛 3），并内置前台会话锁隔离后台任务/子 Agent 干扰 | [`plugins/dragonball-pixel-theme`](./plugins/dragonball-pixel-theme) | [dragonball-pixel-theme-v1.1.1.zip](https://github.com/albisjee25/albis-antigravity-themes/releases/download/v1.1.1/dragonball-pixel-theme-v1.1.1.zip) (`4.9 MB`) |
 
 ---
 
@@ -74,7 +74,7 @@ agy plugin install https://github.com/albisjee25/albis-antigravity-themes/tree/m
 
 1. 前往 [**Releases 页面**](https://github.com/albisjee25/albis-antigravity-themes/releases/latest) 下载对应主题的 `.zip` 压缩包：
    - `starlight-neko-theme-v1.1.0.zip`
-   - `dragonball-pixel-theme-v1.1.0.zip`
+   - `dragonball-pixel-theme-v1.1.1.zip`
 2. 双击解压得到 `starlight-neko-theme/` 或 `dragonball-pixel-theme/` 文件夹。
 3. 将解压后的整个文件夹放进 Antigravity 全局插件目录：
    - **macOS / Linux**：`~/.gemini/config/plugins/`（macOS 在 Finder 按 `Cmd + Shift + G`，粘贴 `~/.gemini/config/plugins` 回车即可直达）
@@ -107,7 +107,7 @@ Antigravity 安装主题插件后**不会自动替换你当前的主题**，请�
 albis-antigravity-themes/
 ├── plugins/                     # 可直接安装的两套主题插件成品包（均通过 agy plugin validate --strict）
 │   ├── starlight-neko-theme/    # v1.1.0（深浅主题 JSON + 7 个内嵌动态 SVG）
-│   └── dragonball-pixel-theme/  # v1.1.0（深浅主题 JSON + 47 个 SVG + hooks.json 状态联动脚本）
+│   └── dragonball-pixel-theme/  # v1.1.1（深浅主题 JSON + 47 个 SVG + hooks.json 状态联动脚本）
 ├── assets/                      # 两套主题用到的全部图片素材与预览图
 │   ├── starlight-neko/
 │   │   ├── wallpapers/          # 深浅古希腊星域壁纸原画

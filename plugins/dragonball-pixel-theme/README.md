@@ -16,6 +16,7 @@ Paired **Dark & Light** `768×432` HD-Pixel × Cel-Shaded Dragon Ball Z & DAIMA 
    - `Neon` → **Super Saiyan 2** (cel-shaded bio-sparks)
    - `Carbon` → **Super Saiyan 3** (long golden hair + cel-shaded bio-sparks)
    - Supports both standalone model switching and **Orchestrator** dual-phase (`Planner <-> Executor`) live transformations via `SessionStart` / `PreInvocation` / `PostInvocation` / `Stop` hooks, triggering dedicated pairwise transformation animations (12 directional combinations) before looping **Kamehameha**, **Instant Transmission**, and **Spirit Bomb**.
+   - Includes a foreground-conversation ownership lock (`focusConvId` + `focusUserTs`) so background conversations, subagents, or swarm workers never hijack your active scene or Goku transformation.
 
 ## How to Apply & Runtime Note
 

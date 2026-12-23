@@ -12,12 +12,15 @@ for Dragon Ball Z Theme Plugin.
       whenever Orchestrator mode is active, while still preserving pinned single-model forms
       (e.g. standalone Gemini Carbon) against unintended mid-task downgrades.
 - Protects active 3.2s transformation animations (>= 4.5s window) when same target form repeats.
+- Enforces Foreground Ownership (focusConvId + focusUserTs from USER_EXPLICIT created_at) so
+  background conversations, subagents, or swarm workers never hijack the active scene or Goku form.
 - Picks a non-repeating random KOF-style live background scene per conversationId among:
     budokai (天下第一武道大会), namek (那美克星), cell (沙鲁游戏的擂台), kaioshin (界王神界)
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 import os
 import random
@@ -27,6 +30,11 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
+
+try:
+    import fcntl
+except ImportError:  # Windows fallback
+    fcntl = None  # type: ignore[assignment]
 
 SCENES = ("budokai", "namek", "cell", "kaioshin")
 FORMS = ("hydrogen", "helium", "neon", "carbon")
@@ -55,9 +63,24 @@ def is_orchestrator_selector(text: str) -> bool:
     return ("orchestrator" in low) or (low in ("auto", "none"))
 
 
+def parse_iso_ts(ts_str: Any) -> float:
+    if not isinstance(ts_str, str) or not ts_str.strip():
+        return 0.0
+    s = ts_str.strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except ValueError:
+        return 0.0
+
+
 def inspect_transcript_tail(
     transcript_path: str,
-) -> Tuple[Optional[str], Optional[str], Optional[str], bool, Optional[bool]]:
+) -> Tuple[Optional[str], Optional[str], Optional[str], bool, Optional[bool], float]:
     """
     Inspect the tail of Antigravity's transcript.jsonl (< 10ms).
     Returns:
@@ -67,18 +90,19 @@ def inspect_transcript_tail(
         latest_model_form,            # most recent "model" anywhere in tail (legacy fallback)
         is_internal_handoff,          # True if exit_plan_mode occurred after the latest USER_INPUT
         transcript_orchestrator_flag, # True/False if Model Selection change in tail explicitly set mode, else None
+        last_explicit_user_ts,        # UTC epoch of the latest USER_EXPLICIT USER_INPUT (0.0 if none)
       )
     """
     if not transcript_path:
-        return None, None, None, False, None
+        return None, None, None, False, None, 0.0
     p = Path(transcript_path)
     if not p.exists():
-        return None, None, None, False, None
+        return None, None, None, False, None, 0.0
 
     try:
-        raw = p.read_bytes()[-65536:].decode("utf-8", errors="ignore")
+        raw = p.read_bytes()[-131072:].decode("utf-8", errors="ignore")
     except OSError:
-        return None, None, None, False, None
+        return None, None, None, False, None, 0.0
 
     lines = raw.splitlines()
     if len(lines) > 1 and not lines[0].lstrip().startswith("{"):
@@ -91,6 +115,7 @@ def inspect_transcript_tail(
     latest_model_after_phase: Optional[str] = None
     setting_form_on_last_user: Optional[str] = None
     transcript_orchestrator_flag: Optional[bool] = None
+    last_explicit_user_ts = 0.0
 
     parsed_entries = []
     for idx, line in enumerate(lines):
@@ -112,6 +137,12 @@ def inspect_transcript_tail(
             last_phase_boundary_idx = idx
             latest_model_after_phase = None
             setting_form_on_last_user = None
+
+            source_val = str(obj.get("source") or "").upper()
+            if source_val == "USER_EXPLICIT" and not content_str.lstrip().lower().startswith("[plan review"):
+                ts_val = parse_iso_ts(obj.get("created_at"))
+                if ts_val > last_explicit_user_ts:
+                    last_explicit_user_ts = ts_val
 
             m = SETTINGS_MODEL_RE.search(content_str)
             if m:
@@ -142,8 +173,9 @@ def inspect_transcript_tail(
                     if name in ("exit_plan_mode", "enter_plan_mode"):
                         triggered_handoff = True
                         break
-        if (not triggered_handoff) and step_type in ("GENERIC", "PLANNER_RESPONSE", "SYSTEM"):
-            if "Plan mode is off" in content_str or "[plan review" in content_str.lower():
+        if (not triggered_handoff) and step_type == "SYSTEM":
+            stripped = content_str.lstrip()
+            if stripped.startswith("Plan mode is off") or stripped.lower().startswith("[plan review"):
                 triggered_handoff = True
 
         if triggered_handoff:
@@ -166,6 +198,7 @@ def inspect_transcript_tail(
         latest_model_form,
         is_internal_handoff,
         transcript_orchestrator_flag,
+        last_explicit_user_ts,
     )
 
 
@@ -213,7 +246,33 @@ def process_event(
     data_dir: Path,
     now_override: Optional[float] = None,
 ) -> Dict[str, Any]:
+    event_name = str(payload.get("hookEventName") or "")
+    inv_num = int(payload.get("invocationNum") or 0)
+    # Skip mid-turn tool-loop re-invocations to keep multi-tool loops zero-overhead
+    if event_name in ("PreInvocation", "PostInvocation") and inv_num > 0:
+        return {"skipped": True, "reason": "mid-turn"}
+
     data_dir.mkdir(parents=True, exist_ok=True)
+    if fcntl is not None:
+        lock_path = data_dir / ".lock"
+        try:
+            with lock_path.open("a+", encoding="utf-8") as lock_fp:
+                fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX)
+                try:
+                    return _process_event_locked(payload, plugin_root, data_dir, now_override)
+                finally:
+                    fcntl.flock(lock_fp.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+    return _process_event_locked(payload, plugin_root, data_dir, now_override)
+
+
+def _process_event_locked(
+    payload: Dict[str, Any],
+    plugin_root: Path,
+    data_dir: Path,
+    now_override: Optional[float] = None,
+) -> Dict[str, Any]:
     state_file = data_dir / "state.json"
     try:
         state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
@@ -222,16 +281,38 @@ def process_event(
 
     now_ts = float(now_override if now_override is not None else time.time())
     conv_id = str(payload.get("conversationId") or "default")
-    inv_num = int(payload.get("invocationNum") or 0)
     event_name = str(payload.get("hookEventName") or "")
     last_user_input = str(payload.get("lastUserInput") or "").lstrip()
     raw_model_name = str(payload.get("modelName") or "").strip()
 
-    # Skip mid-turn tool-loop re-invocations to keep multi-tool loops zero-overhead
-    if event_name in ("PreInvocation", "PostInvocation") and inv_num > 0:
-        return {"skipped": True, "reason": "mid-turn"}
+    # 1. Inspect transcript for phase-local runtime model, settings change, Orchestrator state & foreground ownership
+    (
+        latest_model_after_phase,
+        setting_form_on_last_user,
+        latest_model_form,
+        transcript_internal_handoff,
+        transcript_orch_flag,
+        last_explicit_user_ts,
+    ) = inspect_transcript_tail(str(payload.get("transcriptPath") or ""))
 
-    # 1. Resolve per-conversation random scene (avoiding immediate repeat across new conversations)
+    focus_conv_id: Optional[str] = state.get("focusConvId")
+    focus_user_ts: float = float(state.get("focusUserTs") or 0.0)
+    if (
+        focus_conv_id
+        and conv_id != focus_conv_id
+        and focus_user_ts > 0.0
+        and last_explicit_user_ts <= focus_user_ts
+    ):
+        return {
+            "skipped": True,
+            "reason": "background-conversation",
+            "convId": conv_id,
+            "focusConvId": focus_conv_id,
+            "convUserTs": last_explicit_user_ts,
+            "focusUserTs": focus_user_ts,
+        }
+
+    # 2. Resolve per-conversation random scene (avoiding immediate repeat across new conversations)
     conv_scenes: Dict[str, str] = state.get("convScenes", {})
     last_scene: Optional[str] = state.get("lastScene")
     if conv_id in conv_scenes and conv_scenes[conv_id] in SCENES:
@@ -244,19 +325,10 @@ def process_event(
             for old_k in list(conv_scenes.keys())[:-80]:
                 conv_scenes.pop(old_k, None)
 
-    # 2. Inspect transcript for phase-local runtime model, settings change & Orchestrator state
-    (
-        latest_model_after_phase,
-        setting_form_on_last_user,
-        latest_model_form,
-        transcript_internal_handoff,
-        transcript_orch_flag,
-    ) = inspect_transcript_tail(str(payload.get("transcriptPath") or ""))
-
     is_internal_handoff = (
         event_name in ("PreInvocation", "PostInvocation", "Stop")
         and (
-            last_user_input.startswith("[plan review")
+            last_user_input.lower().startswith("[plan review")
             or transcript_internal_handoff
         )
     )
@@ -295,15 +367,25 @@ def process_event(
             if (raw_model_name.lower() == "orchestrator" and not is_internal_handoff)
             else None
         )
-        new_form = (
-            latest_model_after_phase
-            or payload_form
-            or setting_form_on_last_user
-            or bare_orch_hint
-            or latest_model_form
-            or prev_form
-            or "hydrogen"
-        )
+        if (not is_orch) and event_name == "PreInvocation" and not is_internal_handoff:
+            new_form = (
+                latest_model_after_phase
+                or setting_form_on_last_user
+                or payload_form
+                or latest_model_form
+                or prev_form
+                or "hydrogen"
+            )
+        else:
+            new_form = (
+                latest_model_after_phase
+                or payload_form
+                or setting_form_on_last_user
+                or bare_orch_hint
+                or latest_model_form
+                or prev_form
+                or "hydrogen"
+            )
 
     if new_form not in FORMS:
         new_form = "hydrogen"
@@ -360,6 +442,12 @@ def process_event(
         changed = True
 
     state["convScenes"] = conv_scenes
+    state["focusConvId"] = conv_id
+    state["focusUserTs"] = (
+        max(focus_user_ts, last_explicit_user_ts)
+        if conv_id == focus_conv_id
+        else last_explicit_user_ts
+    )
     state["lastScene"] = scene
     state["activeScene"] = scene
     state["activeForm"] = new_form
@@ -387,6 +475,8 @@ def process_event(
         "isOrchestrator": is_orch,
         "internalHandoff": is_internal_handoff,
         "protectedTransform": within_transform_protect,
+        "focusConvId": state["focusConvId"],
+        "focusUserTs": state["focusUserTs"],
         "changed": changed,
     }
 
