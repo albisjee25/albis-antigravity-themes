@@ -13,6 +13,20 @@
         "command": "python3 ./scripts/sync_theme_state.py",
         "timeout": 5
       }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/sync_theme_state.py",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/sync_theme_state.py",
+        "timeout": 5
+      }
     ]
   }
 }

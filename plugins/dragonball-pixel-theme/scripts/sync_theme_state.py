@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """
-Antigravity Lifecycle Hook (SessionStart / PreInvocation) for Dragon Ball Z Theme Plugin.
+Antigravity Lifecycle Hook (SessionStart / PreInvocation / PostInvocation / Stop)
+for Dragon Ball Z Theme Plugin.
 - Maps active model -> Daima Mini Goku form:
     carbon -> carbon (SSJ3), neon -> neon (SSJ2), helium -> helium (SSJ1), hydrogen/default -> hydrogen (Base)
-- Protects against spurious model-downshifts during internal Plan/Execute handoffs
-  (when exit_plan_mode appears after the latest USER_INPUT, or lastUserInput starts with "[plan review]").
-- Protects active 3.2s transformation animations (>= 4.5s window) so rapid follow-up hooks
-  never cut off the transformation mid-flight.
+- Supports Orchestrator & Auto modes:
+    * Parses <USER_SETTINGS_CHANGE> inside USER_INPUT (e.g. "Orchestrator (Carbon)", "Orchestrator (Neon)", "Orchestrator", "None").
+    * Captures the ground-truth runtime "model" written to transcript.jsonl on PostInvocation(0) and Stop
+      so bare "orchestrator" / "auto" selectors trigger Goku transformations reliably.
+    * Unlocks dynamic Planner <-> Executor transformations during exit_plan_mode / [plan review]
+      whenever Orchestrator mode is active, while still preserving pinned single-model forms
+      (e.g. standalone Gemini Carbon) against unintended mid-task downgrades.
+- Protects active 3.2s transformation animations (>= 4.5s window) when same target form repeats.
 - Picks a non-repeating random KOF-style live background scene per conversationId among:
     budokai (天下第一武道大会), namek (那美克星), cell (沙鲁游戏的擂台), kaioshin (界王神界)
 """
@@ -27,6 +32,8 @@ SCENES = ("budokai", "namek", "cell", "kaioshin")
 FORMS = ("hydrogen", "helium", "neon", "carbon")
 TRANSFORM_PROTECT_SEC = 4.5
 
+SETTINGS_MODEL_RE = re.compile(r"Model Selection`?\s+from\s+.*?\s+to\s+([^\n.<]+)", re.IGNORECASE)
+
 
 def detect_form_from_text(text: str) -> Optional[str]:
     low = (text or "").lower()
@@ -41,35 +48,49 @@ def detect_form_from_text(text: str) -> Optional[str]:
     return None
 
 
-def inspect_transcript_tail(transcript_path: str) -> Tuple[Optional[str], bool]:
+def is_orchestrator_selector(text: str) -> bool:
+    low = (text or "").strip().lower()
+    if not low:
+        return False
+    return ("orchestrator" in low) or (low in ("auto", "none"))
+
+
+def inspect_transcript_tail(
+    transcript_path: str,
+) -> Tuple[Optional[str], Optional[str], Optional[str], bool, Optional[bool]]:
     """
     Inspect the tail of Antigravity's transcript.jsonl (< 10ms).
     Returns:
-      (detected_form, is_internal_plan_handoff)
-    where is_internal_plan_handoff is True if an exit_plan_mode tool call occurred
-    after the most recent USER_INPUT step (meaning the next invocation is an automatic
-    execution-model handoff rather than the user switching models in the UI).
+      (
+        latest_model_after_phase,     # ground-truth "model" written after latest USER_INPUT / phase handoff
+        setting_form_on_last_user,    # form parsed from <USER_SETTINGS_CHANGE> inside latest USER_INPUT
+        latest_model_form,            # most recent "model" anywhere in tail (legacy fallback)
+        is_internal_handoff,          # True if exit_plan_mode occurred after the latest USER_INPUT
+        transcript_orchestrator_flag, # True/False if Model Selection change in tail explicitly set mode, else None
+      )
     """
     if not transcript_path:
-        return None, False
+        return None, None, None, False, None
     p = Path(transcript_path)
     if not p.exists():
-        return None, False
+        return None, None, None, False, None
 
     try:
         raw = p.read_bytes()[-65536:].decode("utf-8", errors="ignore")
     except OSError:
-        return None, False
+        return None, None, None, False, None
 
     lines = raw.splitlines()
-    # Drop potentially truncated first line if we sliced mid-file
     if len(lines) > 1 and not lines[0].lstrip().startswith("{"):
         lines = lines[1:]
 
     last_user_idx = -1
     last_exit_plan_idx = -1
+    last_phase_boundary_idx = -1
     latest_model_form: Optional[str] = None
-    first_model_after_user: Optional[str] = None
+    latest_model_after_phase: Optional[str] = None
+    setting_form_on_last_user: Optional[str] = None
+    transcript_orchestrator_flag: Optional[bool] = None
 
     parsed_entries = []
     for idx, line in enumerate(lines):
@@ -84,32 +105,52 @@ def inspect_transcript_tail(transcript_path: str) -> Tuple[Optional[str], bool]:
 
     for idx, obj in parsed_entries:
         step_type = str(obj.get("type") or "")
+        content_str = str(obj.get("content") or "")
+
         if step_type == "USER_INPUT":
             last_user_idx = idx
-            first_model_after_user = None
+            last_phase_boundary_idx = idx
+            latest_model_after_phase = None
+            setting_form_on_last_user = None
+
+            m = SETTINGS_MODEL_RE.search(content_str)
+            if m:
+                target_sel = m.group(1).strip()
+                setting_form_on_last_user = detect_form_from_text(target_sel)
+                if is_orchestrator_selector(target_sel):
+                    transcript_orchestrator_flag = True
+                elif setting_form_on_last_user is not None:
+                    transcript_orchestrator_flag = False
             continue
 
-        # Check for exit_plan_mode tool calls inside PLANNER_RESPONSE or tool_calls
-        tcalls = obj.get("tool_calls")
-        if isinstance(tcalls, list):
-            for tc in tcalls:
-                if isinstance(tc, dict):
-                    name = str(tc.get("name") or tc.get("function", {}).get("name") or "")
-                    if name == "exit_plan_mode":
-                        last_exit_plan_idx = idx
-        elif "exit_plan_mode" in str(obj.get("content") or "") and step_type in ("GENERIC", "PLANNER_RESPONSE"):
-            if "Plan mode is off" in str(obj.get("content") or ""):
-                last_exit_plan_idx = idx
-
+        # Check for model field on this step BEFORE checking if this same step triggers a handoff
         model_val = obj.get("model")
         if isinstance(model_val, str) and model_val:
             found = detect_form_from_text(model_val)
             if found:
                 latest_model_form = found
-                if last_user_idx != -1 and idx > last_user_idx and first_model_after_user is None:
-                    first_model_after_user = found
+                if last_phase_boundary_idx != -1 and idx > last_phase_boundary_idx:
+                    latest_model_after_phase = found
 
-    # Fallback regex for explicit model-selection notices or JSON model fields
+        # Detect Plan -> Execute / Execute -> Plan handoff boundaries
+        triggered_handoff = False
+        tcalls = obj.get("tool_calls")
+        if isinstance(tcalls, list):
+            for tc in tcalls:
+                if isinstance(tc, dict):
+                    name = str(tc.get("name") or tc.get("function", {}).get("name") or "")
+                    if name in ("exit_plan_mode", "enter_plan_mode"):
+                        triggered_handoff = True
+                        break
+        if (not triggered_handoff) and step_type in ("GENERIC", "PLANNER_RESPONSE", "SYSTEM"):
+            if "Plan mode is off" in content_str or "[plan review" in content_str.lower():
+                triggered_handoff = True
+
+        if triggered_handoff:
+            last_exit_plan_idx = idx
+            last_phase_boundary_idx = idx
+            latest_model_after_phase = None
+
     if latest_model_form is None:
         matches = re.findall(r"(?:Model Selection`? from .*? to |\"model\"\s*:\s*\")([^\n\"<]+)", raw)
         for m in reversed(matches):
@@ -119,8 +160,13 @@ def inspect_transcript_tail(transcript_path: str) -> Tuple[Optional[str], bool]:
                 break
 
     is_internal_handoff = last_exit_plan_idx > last_user_idx and last_exit_plan_idx != -1
-    detected = first_model_after_user or latest_model_form
-    return detected, is_internal_handoff
+    return (
+        latest_model_after_phase,
+        setting_form_on_last_user,
+        latest_model_form,
+        is_internal_handoff,
+        transcript_orchestrator_flag,
+    )
 
 
 def atomic_copy(src: Path, dst: Path) -> None:
@@ -161,7 +207,12 @@ def touch_theme_jsons(plugin_root: Path, tag: str) -> None:
             pass
 
 
-def process_event(payload: Dict[str, Any], plugin_root: Path, data_dir: Path, now_override: Optional[float] = None) -> Dict[str, Any]:
+def process_event(
+    payload: Dict[str, Any],
+    plugin_root: Path,
+    data_dir: Path,
+    now_override: Optional[float] = None,
+) -> Dict[str, Any]:
     data_dir.mkdir(parents=True, exist_ok=True)
     state_file = data_dir / "state.json"
     try:
@@ -174,9 +225,10 @@ def process_event(payload: Dict[str, Any], plugin_root: Path, data_dir: Path, no
     inv_num = int(payload.get("invocationNum") or 0)
     event_name = str(payload.get("hookEventName") or "")
     last_user_input = str(payload.get("lastUserInput") or "").lstrip()
+    raw_model_name = str(payload.get("modelName") or "").strip()
 
-    # Skip mid-turn tool-loop re-invocations to keep tool loops zero-overhead
-    if event_name == "PreInvocation" and inv_num > 0:
+    # Skip mid-turn tool-loop re-invocations to keep multi-tool loops zero-overhead
+    if event_name in ("PreInvocation", "PostInvocation") and inv_num > 0:
         return {"skipped": True, "reason": "mid-turn"}
 
     # 1. Resolve per-conversation random scene (avoiding immediate repeat across new conversations)
@@ -192,33 +244,67 @@ def process_event(payload: Dict[str, Any], plugin_root: Path, data_dir: Path, no
             for old_k in list(conv_scenes.keys())[:-80]:
                 conv_scenes.pop(old_k, None)
 
-    # 2. Inspect transcript for Plan/Execute internal handoff & fallback model detection
-    transcript_form, transcript_internal_handoff = inspect_transcript_tail(
-        str(payload.get("transcriptPath") or "")
-    )
+    # 2. Inspect transcript for phase-local runtime model, settings change & Orchestrator state
+    (
+        latest_model_after_phase,
+        setting_form_on_last_user,
+        latest_model_form,
+        transcript_internal_handoff,
+        transcript_orch_flag,
+    ) = inspect_transcript_tail(str(payload.get("transcriptPath") or ""))
+
     is_internal_handoff = (
-        event_name == "PreInvocation"
+        event_name in ("PreInvocation", "PostInvocation", "Stop")
         and (
             last_user_input.startswith("[plan review")
             or transcript_internal_handoff
         )
     )
 
+    if transcript_orch_flag is not None:
+        is_orch = transcript_orch_flag
+    elif raw_model_name:
+        if is_orchestrator_selector(raw_model_name):
+            is_orch = True
+        elif detect_form_from_text(raw_model_name) is not None and not is_internal_handoff:
+            is_orch = False
+        else:
+            is_orch = bool(state.get("isOrchestrator", False))
+    else:
+        is_orch = bool(state.get("isOrchestrator", False))
+
     prev_form: Optional[str] = state.get("activeForm")
     prev_was_transform = bool(state.get("activeIsTransform", False))
     prev_transform_started = float(state.get("transformStartedAt") or 0.0)
     prev_scene: Optional[str] = state.get("activeScene")
 
-    if is_internal_handoff and prev_form in FORMS:
-        # Preserve the user's chosen model form during automatic Plan -> Execute handoff
+    payload_form = detect_form_from_text(raw_model_name)
+
+    if is_internal_handoff and (not is_orch) and prev_form in FORMS:
+        # User explicitly pinned a standalone model (not Orchestrator): preserve form across internal handoff
         new_form = prev_form
     else:
+        # Priority:
+        # 1. Ground-truth runtime "model" written to transcript for the current turn/phase
+        # 2. Explicit element name in hook payload modelName (e.g. "Orchestrator (Carbon)", "gemini-4-neon-high")
+        # 3. Explicit <USER_SETTINGS_CHANGE> inside the latest USER_INPUT
+        # 4. Bare "orchestrator" selector on a fresh user turn before first model call -> "carbon"
+        # 5. Most recent transcript model / previous form / default "hydrogen"
+        bare_orch_hint = (
+            "carbon"
+            if (raw_model_name.lower() == "orchestrator" and not is_internal_handoff)
+            else None
+        )
         new_form = (
-            detect_form_from_text(str(payload.get("modelName") or ""))
-            or transcript_form
+            latest_model_after_phase
+            or payload_form
+            or setting_form_on_last_user
+            or bare_orch_hint
+            or latest_model_form
             or prev_form
             or "hydrogen"
         )
+
     if new_form not in FORMS:
         new_form = "hydrogen"
 
@@ -235,7 +321,6 @@ def process_event(payload: Dict[str, Any], plugin_root: Path, data_dir: Path, no
         should_update_col = True
         transform_started_at = now_ts
     elif within_transform_protect:
-        # Keep the currently playing transformation SVG untouched
         col_kind = str(state.get("activeColKind") or f"goku-{new_form}")
         is_transform = True
         should_update_col = False
@@ -281,6 +366,8 @@ def process_event(payload: Dict[str, Any], plugin_root: Path, data_dir: Path, no
     state["activeColKind"] = col_kind
     state["activeIsTransform"] = is_transform
     state["transformStartedAt"] = transform_started_at
+    state["isOrchestrator"] = is_orch
+    state["lastRawModelName"] = raw_model_name
     state["switchSeq"] = seq
     state["updatedAt"] = int(now_ts)
 
@@ -297,6 +384,7 @@ def process_event(payload: Dict[str, Any], plugin_root: Path, data_dir: Path, no
         "newForm": new_form,
         "colAsset": col_kind,
         "isTransform": is_transform,
+        "isOrchestrator": is_orch,
         "internalHandoff": is_internal_handoff,
         "protectedTransform": within_transform_protect,
         "changed": changed,
